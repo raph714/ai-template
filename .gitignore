@@ -3,5 +3,3 @@ node_modules/
 public/index.html
 .firebase/
 *-debug.log
-# Copied from functions/src/discovery-prompt.md by `npm run build`.
-public/admin/discovery-prompt.md

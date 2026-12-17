@@ -41,7 +41,7 @@ It uses `release-type: simple` for now; switch to `node` once there is a `packag
 
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
-| `ci.yml` | PRs to `dev`/`main` (except the Release PR, which only changes `CHANGELOG.md` and the version manifest), merge queue | PR-title check; install, test, render the page with sample events (`.github/actions/build`); `firebase deploy --except hosting --dry-run` (rules, indexes, Functions) |
+| `ci.yml` | PRs to `dev`/`main` (except the Release PR, which only changes `CHANGELOG.md` and the version manifest), merge queue | PR-title check; install, test, build the page (`.github/actions/build`); `firebase deploy --except hosting --dry-run` (rules, indexes, Functions) |
 | `preview.yml` | PRs into `dev` | Deploys to a Firebase **preview channel** (expires in 7 days) and comments the URL |
 | `deploy-staging.yml` | Push to `dev` | Builds and deploys to the `staging` preview channel (30-day expiry, reset on every deploy), then smoke-tests it |
 | `release-please.yml` | Push to `main` | Maintains the Release PR; on release, calls `deploy-production.yml` |
@@ -51,11 +51,11 @@ Practices:
 
 - **Least-privilege tokens:** `permissions: {}` at the top of every workflow; each job asks only for what it needs.
 - **Actions pinned to commit SHAs**, with the version in a comment. Dependabot updates them weekly.
-- **One deploy key:** previews, staging and production share one Firebase service account (project `roguetoday-events`), stored as a repo secret. The `production` environment gates production deploys: from `main` only, with a required reviewer's approval.
-- **Deploy switch:** deploy jobs only run while the repo variable `FIREBASE_DEPLOY_ENABLED` is `true`.
+- **One deploy key:** previews, staging and production share one Firebase service account (project the Firebase project (`FIREBASE_PROJECT_ID`)), stored as a repo secret. The `production` environment gates production deploys: from `main` only, with a required reviewer's approval.
+- **Deploy switch:** deploy jobs only run while the repo variable `FIREBASE_DEPLOY_ENABLED` is `true`. Setup for a new site is in [NEW_SITE_SETUP.md](NEW_SITE_SETUP.md).
 - **Smoke tests** retry for up to a minute, since new preview channels return 404 for a few seconds after deploy.
 - **Rollback:** in the Firebase console (Hosting → release history), or re-run *Deploy production* with an earlier tag.
-- **Credentials:** one service-account JSON key (`FIREBASE_SERVICE_ACCOUNT_ROGUETODAY_EVENTS`) for every deploy. In Google Cloud IAM the account (`github-action-…@roguetoday-events.iam.gserviceaccount.com`) has **Firebase Admin**, **Service Account User** (needed for Functions) and **Secret Manager Admin** (so deploys can read the Functions secrets, such as `META_IG_TOKEN`, and let the functions read them). Keyless sign-in (Workload Identity Federation) is a possible later upgrade.
+- **Credentials:** one service-account JSON key (`FIREBASE_SERVICE_ACCOUNT`) for every deploy. In Google Cloud IAM the account (`github-action-…@<project>.iam.gserviceaccount.com`) has **Firebase Admin**, **Service Account User** (needed for Functions) and **Secret Manager Admin** (so deploys can read the Functions secrets, such as `META_IG_TOKEN`, and let the functions read them). Keyless sign-in (Workload Identity Federation) is a possible later upgrade.
 - **Adding Firebase products:** add them to `firebase.json` (e.g. `functions`, `storage`, Firestore `indexes`); release deploys pick them up with no workflow changes. Functions need the Blaze plan.
 
 ## 5. Dependencies and security
@@ -65,11 +65,11 @@ Practices:
 
 ## 6. Hosting: Firebase Hosting
 
-- **One Firebase project:** `roguetoday-events`. Production is the live site (`roguetoday.events`, `roguetoday-events.web.app`).
-- **Staging and previews** are preview channels on the same site. Their URLs look like `roguetoday-events--staging-<random>.web.app`; find them on the workflow run in the Actions tab or under Hosting in the Firebase console.
+- **One Firebase project:** the Firebase project (`FIREBASE_PROJECT_ID`). Production is the live site (the custom domain and `<project>.web.app`). The project ID lives in the repo variable `FIREBASE_PROJECT_ID` and `.firebaserc`.
+- **Staging and previews** are preview channels on the same site. Their URLs look like `<project>--staging-<random>.web.app`; find them on the workflow run in the Actions tab or under Hosting in the Firebase console.
 - **Caveat:** previews and staging use the same Firestore, Auth and Functions as production. Point them at test data (or the Firebase emulators) before they write anything real.
 - **Feature flags:** to ship unfinished features to production but keep them hidden, use Firebase Remote Config once the app has features to gate.
-- `firebase.json` serves `public/`. `public/index.html` isn't in git: `npm run build` renders it from `public/index.template.html` and a snapshot of events (see `scripts/build-site.mjs`). Deploys render the **live** build's events (staging uses the newest unpublished preview), so a code deploy never changes which events show. Admin publishes swap only `index.html` through the Hosting REST API.
+- `firebase.json` serves `public/`. `public/index.html` isn't in git: `npm run build` renders it from `public/index.template.html` (see `scripts/build-site.mjs`).
 - Free Spark plan covers 10 GB storage and 10 GB/month transfer; preview channels expire after 7 days by default (max 30).
 
 ## 7. Admin dashboard and permissions
@@ -79,7 +79,7 @@ Practices:
 - **Who is an admin:** a Firestore document at `admins/{email}`, keyed by the lowercase Google email. Add or remove admins in the Firebase console; the rules block all writes to `admins` from the app.
 - **What actually protects data:** `firestore.rules`, not the page. The page only decides what to show. Every collection the dashboard uses must check `isAdmin()` in the rules. Anything not listed in the rules is closed.
 - **Deploying rules:** automatic, along with everything else in `firebase.json` (see Hosting below). With one Firebase project, rules changes reach production only on release, not on pushes to `dev`.
-- **Sign-in domains:** Firebase Auth → Settings → Authorized domains must include `roguetoday.events`. To sign in on staging or a PR preview, add that channel's host too.
+- **Sign-in domains:** Firebase Auth → Settings → Authorized domains must include your custom domain. To sign in on staging or a PR preview, add that channel's host too.
 
 ### Adding an admin
 
@@ -87,38 +87,7 @@ Practices:
 2. Document ID: the person's Google email in lowercase (e.g. `someone@gmail.com`).
 3. Add any field (e.g. `addedBy`: your email). Only the document's existence matters.
 
-## 8. Event data setup
-
-What the event data features (see [EVENT_DATA_SPEC.md](EVENT_DATA_SPEC.md)) need before they work in production. Functions, rules and indexes deploy on the next release.
-
-1. **Blaze plan.** Cloud Functions need it. Upgrade in the Firebase console.
-2. **APIs.** The first Functions deploy enables Cloud Functions, Cloud Build, Artifact Registry, Cloud Run and Eventarc. If the deploy key can't enable them, enable them once in the Google Cloud console.
-3. **Publishing permission.** The functions run as the default compute service account (`<project number>-compute@developer.gserviceaccount.com`). Publishing calls the Hosting API as that account, so it needs **Firebase Hosting Admin** if it doesn't already have Editor.
-4. **Sign-in domains.** Firebase Auth → Settings → Authorized domains must include `roguetoday.events` (for `/admin` and the connector's `/oauth/authorize` page).
-5. **Admins.** As before, a document at `admins/{your lowercase email}`.
-6. **Staging channel.** *Build preview* deploys to the `staging` channel, so it must exist: any push to `dev` creates it.
-
-### Connector (AI discovery)
-
-In the Claude or ChatGPT desktop app, add a custom connector with the URL `https://roguetoday.events/mcp`. The app opens `/oauth/authorize`, where you sign in with your admin Google account. ChatGPT may need developer mode turned on for custom connectors. The connector's tokens last an hour and refresh for 30 days; removing someone from `admins` cuts them off at their next request.
-
-### Running it locally
-
-```bash
-npm ci && npm --prefix functions ci
-npm run build
-firebase emulators:start --project demo-roguetoday
-```
-
-In another terminal, seed the emulator (the email becomes an admin):
-
-```bash
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 GCLOUD_PROJECT=demo-roguetoday npm run seed -- you@example.com
-```
-
-Then open `http://localhost:5000/admin` and sign in through the Auth emulator with that email. *Build preview* and *Publish* call the real Hosting API, so they don't work in the emulator; `npm run build -- --snapshot live` with `FIRESTORE_EMULATOR_HOST` set renders the page from emulator builds instead.
-
-## 9. Rollout plan
+## 8. Rollout plan
 
 - [x] Create `dev`.
 - [x] Workflows: CI, PR title check, previews, staging, release-please, production.
@@ -126,5 +95,4 @@ Then open `http://localhost:5000/admin` and sign in through the Auth emulator wi
 - [x] Firebase project, deploy key, environments, custom domain.
 - [x] First release: `v0.1.0`.
 - [x] Admin dashboard shell with Google sign-in and an admin allowlist.
-- [x] Event data: API, AI discovery connector, review queue, static publishing (setup in section 8).
 - [ ] Later: keyless auth; branch rules and merge queue if the GitHub plan is upgraded.

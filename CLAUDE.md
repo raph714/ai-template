@@ -11,7 +11,7 @@ Claude is the only one writing code here. By default:
 - Write every commit message as a Conventional Commit (`feat:`, `fix:`, `docs:`, ...). There's no PR title check, and release-please reads these messages.
 - Every push to `dev` deploys to staging.
 
-See [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md) for CI/CD and hosting, and [docs/EVENT_DATA_SPEC.md](docs/EVENT_DATA_SPEC.md) for the event data plan.
+See [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md) for CI/CD and hosting.
 
 ## Replies
 

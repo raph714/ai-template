@@ -31,21 +31,8 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Event data. Admins read it in the dashboard; every write goes through
-    // Cloud Functions (the Admin SDK ignores these rules). The public site
-    // reads none of this: it's a pre-rendered page.
-    match /events/{id} { allow read: if isAdmin(); allow write: if false; }
-    match /organizations/{id} { allow read: if isAdmin(); allow write: if false; }
-    match /links/{id} { allow read: if isAdmin(); allow write: if false; }
-    match /sources/{id} { allow read: if isAdmin(); allow write: if false; }
-    match /siteBuilds/{id} { allow read: if isAdmin(); allow write: if false; }
-    match /discoveryRuns/{id} { allow read: if isAdmin(); allow write: if false; }
-    // Admins see each key's label, org and prefix; the key itself is only
-    // stored as a hash.
-    match /apiKeys/{id} { allow read: if isAdmin(); allow write: if false; }
-
-    // Everything else is closed, including the OAuth collections
-    // (oauthClients, oauthCodes, oauthTokens), which only Cloud Functions use.
+    // Everything else is closed. Add a match block
+    // above for each collection the app uses, with isAdmin() or your own check.
     match /{document=**} {
       allow read, write: if false;
     }

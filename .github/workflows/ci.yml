@@ -59,6 +59,7 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key_file"
           trap 'rm -f "$key_file"' EXIT
           GOOGLE_APPLICATION_CREDENTIALS="$key_file" npx --yes firebase-tools@latest deploy \
-            --except hosting --project roguetoday-events --non-interactive --dry-run
+            --except hosting --project "$FIREBASE_PROJECT_ID" --non-interactive --dry-run
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ROGUETODAY_EVENTS }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}

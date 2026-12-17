@@ -1,5 +1,5 @@
 {
-  "name": "roguetoday-events",
+  "name": "site-template",
   "private": true,
   "type": "module",
   "engines": {
@@ -7,10 +7,6 @@
   },
   "scripts": {
     "build": "node scripts/build-site.mjs",
-    "test": "node --test test/*.test.mjs",
-    "seed": "node scripts/seed.mjs"
-  },
-  "devDependencies": {
-    "firebase-admin": "^14.6.0"
+    "test": "node --test test/*.test.mjs"
   }
 }

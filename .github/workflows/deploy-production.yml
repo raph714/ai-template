@@ -30,27 +30,24 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://roguetoday-events.web.app
+      url: https://${{ vars.FIREBASE_PROJECT_ID }}.web.app
     permissions:
       contents: read
     env:
-      PROJECT: roguetoday-events
+      PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
       - uses: ./.github/actions/build
-        with:
-          snapshot: live
-          firebase-service-account: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ROGUETODAY_EVENTS }}
 
       - name: Deploy release candidate
         id: candidate
         uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0
         with:
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ROGUETODAY_EVENTS }}
-          projectId: roguetoday-events
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ vars.FIREBASE_PROJECT_ID }}
           channelId: release
           expires: 30d
 
@@ -65,7 +62,7 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key_file"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$key_file" >> "$GITHUB_ENV"
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ROGUETODAY_EVENTS }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
       # Rules, indexes, Functions and anything else added to firebase.json.
       # Hosting is handled separately (release channel, then clone to live).

@@ -16,7 +16,7 @@ concurrency:
 jobs:
   preview:
     name: Preview deploy
-    # Skipped until Firebase is set up (see README, "Setup still needed").
+    # Skipped until Firebase is set up (see docs/NEW_SITE_SETUP.md).
     if: vars.FIREBASE_DEPLOY_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
@@ -28,12 +28,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/build
-        with:
-          snapshot: live
-          firebase-service-account: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ROGUETODAY_EVENTS }}
       - uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ROGUETODAY_EVENTS }}
-          projectId: roguetoday-events
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ vars.FIREBASE_PROJECT_ID }}
           expires: 7d
