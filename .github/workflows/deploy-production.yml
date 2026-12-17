@@ -1,0 +1,86 @@
+name: Deploy production
+
+# Builds the release tag once, deploys it to a "release" preview channel in the
+# Firebase project, smoke-tests it, deploys everything else in firebase.json
+# (rules, indexes, Functions), then clones that exact release to live.
+# If anything before the clone fails, the live site is never touched.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to deploy (e.g. v1.2.3)
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.tag }} to production
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://roguetoday-events.web.app
+    permissions:
+      contents: read
+    env:
+      PROJECT: roguetoday-events
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - uses: ./.github/actions/build
+        with:
+          snapshot: live
+          firebase-service-account: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ROGUETODAY_EVENTS }}
+
+      - name: Deploy release candidate
+        id: candidate
+        uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ROGUETODAY_EVENTS }}
+          projectId: roguetoday-events
+          channelId: release
+          expires: 30d
+
+      - name: Smoke test release candidate
+        run: curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors --output /dev/null "$URL"
+        env:
+          URL: ${{ steps.candidate.outputs.details_url }}
+
+      - name: Set up Firebase credentials
+        run: |
+          key_file="$RUNNER_TEMP/firebase-sa.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key_file"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$key_file" >> "$GITHUB_ENV"
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ROGUETODAY_EVENTS }}
+
+      # Rules, indexes, Functions and anything else added to firebase.json.
+      # Hosting is handled separately (release channel, then clone to live).
+      # The functions deploy also runs the extensions step (firebase-functions
+      # always declares an empty extensions list), which checks billing
+      # through the Cloud Billing API, so that API must be enabled.
+      - name: Deploy everything except Hosting
+        run: npx --yes firebase-tools@latest deploy --except hosting --project "$PROJECT" --non-interactive --force
+
+      - name: Promote release candidate to live
+        run: npx --yes firebase-tools@latest hosting:clone "$PROJECT:release" "$PROJECT:live" --project "$PROJECT"
+
+      - name: Smoke test live
+        run: curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors --output /dev/null "https://$PROJECT.web.app"
+
+      - name: Remove Firebase credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-sa.json"

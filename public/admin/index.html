@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin · Rogue Today</title>
+  <meta name="theme-color" content="#16130f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800;900&family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@400;500;600&family=Instrument+Serif&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script type="module" src="/admin/admin.js"></script>
+</head>
+<body class="admin">
+  <header class="admin-bar">
+    <a class="admin-brand" href="/">Rogue Today <span>Admin</span></a>
+    <nav class="admin-tabs" aria-label="Admin sections" data-state="dashboard" hidden>
+      <button type="button" data-tab="review" aria-pressed="true">Review <span class="admin-badge" id="review-count" hidden></span></button>
+      <button type="button" data-tab="events" aria-pressed="false">Events</button>
+      <button type="button" data-tab="orgs" aria-pressed="false">Orgs</button>
+      <button type="button" data-tab="network" aria-pressed="false">Network</button>
+      <button type="button" data-tab="site" aria-pressed="false">Site</button>
+      <button type="button" data-tab="discovery" aria-pressed="false">Discovery</button>
+      <button type="button" data-tab="keys" aria-pressed="false">API keys</button>
+    </nav>
+    <div class="admin-user" id="user-chip" hidden>
+      <img id="user-photo" alt="" referrerpolicy="no-referrer" width="28" height="28">
+      <span id="user-email"></span>
+      <button type="button" class="admin-btn admin-btn-ghost" id="sign-out">Sign out</button>
+    </div>
+  </header>
+
+  <main class="admin-main" id="main">
+    <!-- Exactly one of these panels is visible at a time (see admin.js). -->
+
+    <section class="admin-panel" data-state="loading" aria-live="polite">
+      <p class="admin-kicker">One moment</p>
+      <h1 class="admin-title">Checking access…</h1>
+    </section>
+
+    <section class="admin-panel" data-state="signed-out" hidden>
+      <p class="admin-kicker">Staff only</p>
+      <h1 class="admin-title">Sign in</h1>
+      <p class="admin-text">Use the Google account that's been given admin access.</p>
+      <button type="button" class="admin-btn" id="sign-in">Sign in with Google</button>
+      <p class="admin-error" id="sign-in-error" role="alert" hidden></p>
+    </section>
+
+    <section class="admin-panel" data-state="denied" hidden>
+      <p class="admin-kicker">No access</p>
+      <h1 class="admin-title">Not an admin</h1>
+      <p class="admin-text"><strong id="denied-email"></strong> doesn't have admin access. Ask an existing admin to add you, or sign out and use a different account.</p>
+      <button type="button" class="admin-btn" id="switch-account">Use a different account</button>
+    </section>
+
+    <section class="admin-panel" data-state="error" hidden>
+      <p class="admin-kicker">Something went wrong</p>
+      <h1 class="admin-title">Couldn't check access</h1>
+      <p class="admin-text" id="error-text"></p>
+      <button type="button" class="admin-btn" id="retry">Try again</button>
+    </section>
+
+    <section class="admin-dashboard" data-state="dashboard" hidden>
+      <h1 class="visually-hidden">Admin</h1>
+
+      <p class="admin-toast" id="toast" role="status" hidden></p>
+
+      <!-- Review queue: pending events, mostly from AI discovery -->
+      <section class="admin-tab" data-tab-panel="review">
+        <div class="admin-row">
+          <h2 class="admin-h2">Waiting for review</h2>
+          <div class="admin-row-actions">
+            <button type="button" class="admin-btn admin-btn-small admin-btn-signal" id="approve-all" disabled>Approve all</button>
+            <button type="button" class="admin-btn admin-btn-small" data-refresh>Refresh</button>
+          </div>
+        </div>
+        <div id="review-list" class="admin-cards"></div>
+      </section>
+
+      <!-- All upcoming events -->
+      <section class="admin-tab" data-tab-panel="events" hidden>
+        <div class="admin-row">
+          <h2 class="admin-h2">Upcoming events</h2>
+          <div class="admin-row-actions">
+            <label class="admin-inline">Show
+              <select id="events-filter">
+                <option value="all">All</option>
+                <option value="approved">Approved</option>
+                <option value="pending">Pending</option>
+                <option value="rejected">Rejected</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="lineup">Lineup to find</option>
+              </select>
+            </label>
+            <button type="button" class="admin-btn admin-btn-small" id="new-event">Add event</button>
+          </div>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>When</th><th>Event</th><th>Where</th><th>Source</th><th>Status</th><th></th></tr></thead>
+            <tbody id="events-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Every org, venues (kind venue) included. -->
+      <section class="admin-tab" data-tab-panel="orgs" hidden>
+        <div class="admin-row">
+          <h2 class="admin-h2">Organizations <span class="admin-muted" data-count></span></h2>
+          <div class="admin-row-actions">
+            <input type="search" class="admin-search" data-search placeholder="Search name or address">
+            <label class="admin-inline">Kind
+              <select data-kind>
+                <option value="">Any</option>
+                <option value="venue">Venue</option>
+                <option value="performer">Performer</option>
+                <option value="organizer">Organizer</option>
+                <option value="vendor">Vendor</option>
+                <option value="foodTruck">Food truck</option>
+              </select>
+            </label>
+            <label class="admin-inline">Show
+              <select data-show>
+                <option value="all">All</option>
+                <option value="upcoming">With upcoming events</option>
+                <option value="none">No events</option>
+                <option value="retired">Retired</option>
+              </select>
+            </label>
+            <button type="button" class="admin-btn admin-btn-small admin-btn-quiet" data-dupes-find>Find duplicates</button>
+            <button type="button" class="admin-btn admin-btn-small" data-new>Add org</button>
+          </div>
+        </div>
+        <div class="admin-box admin-dupes" data-dupes hidden></div>
+        <div class="admin-table-wrap">
+          <table class="admin-table admin-sortable">
+            <thead><tr><th data-sort="name">Organization</th><th data-sort="upcoming">Upcoming</th><th data-sort="events">Events</th><th data-sort="partners">Partners</th><th data-sort="next">Next</th><th data-sort="rest">Discovery</th><th></th></tr></thead>
+            <tbody data-body></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Experimental: the org/venue graph drawn as a force layout -->
+      <section class="admin-tab" data-tab-panel="network" hidden>
+        <h2 class="visually-hidden">Network</h2>
+        <div class="admin-graph">
+          <canvas id="graph-canvas" aria-label="Venues and organizations, linked when they share an event. Drag to pan, scroll to zoom, click a dot to see its connections."></canvas>
+          <div class="admin-graph-tools">
+            <input type="search" class="admin-search" id="graph-search" placeholder="Find a node" list="graph-names">
+            <datalist id="graph-names"></datalist>
+            <label class="admin-check"><input type="checkbox" id="graph-isolated"> Unconnected</label>
+            <label class="admin-check"><input type="checkbox" id="graph-retired"> Retired</label>
+            <button type="button" class="admin-btn admin-btn-small" id="graph-reload">Reload</button>
+          </div>
+          <ul class="admin-graph-legend" id="graph-legend"></ul>
+          <aside class="admin-graph-info" id="graph-info" hidden></aside>
+        </div>
+      </section>
+
+      <!-- Build, preview and publish the static main page -->
+      <section class="admin-tab" data-tab-panel="site" hidden>
+        <h2 class="admin-h2">Main page</h2>
+        <p class="admin-text">The main page is a static page. Build a preview from the approved events, check it on staging, then publish it. Ended events drop off the list by themselves, so you only need to publish when events change.</p>
+        <div class="admin-site-grid">
+          <div class="admin-box">
+            <p class="admin-kicker">Live</p>
+            <div id="site-live">Loading…</div>
+          </div>
+          <div class="admin-box">
+            <p class="admin-kicker">Preview</p>
+            <div id="site-draft">Loading…</div>
+          </div>
+        </div>
+        <div class="admin-actions">
+          <button type="button" class="admin-btn" id="build-preview">Build preview</button>
+          <button type="button" class="admin-btn admin-btn-signal" id="publish-draft" disabled>Publish preview</button>
+        </div>
+        <h3 class="admin-h3">History</h3>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Built</th><th>Events</th><th>Changes</th><th>Status</th><th></th></tr></thead>
+            <tbody id="builds-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- AI discovery: connector details, paste import, sources, runs -->
+      <section class="admin-tab" data-tab-panel="discovery" hidden>
+        <h2 class="admin-h2">Connector</h2>
+        <p class="admin-text">In the Claude or ChatGPT desktop app, add a custom connector with this URL, sign in with this Google account, then say “run discovery”, or “run network discovery” to work outward from the orgs and venues below.</p>
+        <p class="admin-code"><code id="mcp-url"></code> <button type="button" class="admin-btn admin-btn-small" id="copy-mcp">Copy</button></p>
+
+        <h2 class="admin-h2">Paste import</h2>
+        <p class="admin-text">No connector? Give the app the discovery prompt, then paste its JSON reply here. Events come in as pending.</p>
+        <p><button type="button" class="admin-btn admin-btn-small" id="copy-prompt">Copy discovery prompt</button></p>
+        <textarea id="import-json" class="admin-textarea" rows="10" spellcheck="false" placeholder='{ "events": [ … ] }'></textarea>
+        <div class="admin-actions"><button type="button" class="admin-btn" id="import-run">Import</button></div>
+        <div id="import-result"></div>
+
+        <h2 class="admin-h2">Sources</h2>
+        <p class="admin-text">Sites the AI checks each run, least recently checked first. Suggestions from the AI wait here until you approve them.</p>
+        <form id="source-form" class="admin-form admin-form-inline">
+          <input name="name" placeholder="Name" required>
+          <input name="url" placeholder="https://…" required>
+          <input name="notes" placeholder="Notes (optional)">
+          <button class="admin-btn admin-btn-small">Add source</button>
+        </form>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Source</th><th>Notes</th><th>Last checked</th><th>Status</th><th></th></tr></thead>
+            <tbody id="sources-body"></tbody>
+          </table>
+        </div>
+
+        <h2 class="admin-h2">Server scan</h2>
+        <p class="admin-text">Reads each lead's own website, calendar feeds and Instagram on the server, with no AI. Leads with nothing new are marked checked, dated events it can place go to the review queue, and the rest waits for the AI (“run network discovery” starts with that queue). Leads with no website get one looked for first: on the market or vendor page they were found on, at domains their name suggests, and on Instagram; the AI finds the rest when asked to “find missing links”. Keep this tab open while it runs; Instagram allows about 150 lookups an hour, so it pauses when they run out.</p>
+        <p class="admin-text" id="sweep-status">…</p>
+        <div class="admin-actions">
+          <button type="button" class="admin-btn" id="sweep-start">Start scan</button>
+          <button type="button" class="admin-btn admin-btn-quiet" id="sweep-stop" hidden>Stop</button>
+        </div>
+        <p class="admin-muted" id="sweep-progress" hidden></p>
+
+        <h2 class="admin-h2">Network</h2>
+        <p class="admin-text">The orgs and venues network discovery searches next, in this order. Leads that turn up new events and partners stay near the top; skip or retire the ones that don't belong.</p>
+        <label class="admin-check"><input type="checkbox" id="leads-resting"> Show resting leads (retired, skipped, out of area, checked this week, waiting for the AI)</label>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Lead</th><th>Partners</th><th>Searched</th><th>Found</th><th>Found via</th><th></th></tr></thead>
+            <tbody id="leads-body"></tbody>
+          </table>
+        </div>
+
+        <h2 class="admin-h2">Recent runs</h2>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Started</th><th>App</th><th>Leads</th><th>Found</th><th>Orgs added</th><th>Created</th><th>Updated</th><th>Skipped</th></tr></thead>
+            <tbody id="runs-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- API keys for the pizza site, later for businesses -->
+      <section class="admin-tab" data-tab-panel="keys" hidden>
+        <h2 class="admin-h2">API keys</h2>
+        <p class="admin-text">Each key belongs to one organization, and events it sends are attached to that organization and approved straight away. See <code>docs/EVENTS_API.md</code> in the repo for how to call the API.</p>
+        <form id="key-form" class="admin-form">
+          <label>Organization
+            <select name="orgId" id="key-org"></select>
+          </label>
+          <div id="key-new-org" class="admin-form-inline" hidden>
+            <input name="orgName" placeholder="New organization name">
+            <select name="orgKind">
+              <option value="vendor">Vendor</option>
+              <option value="foodTruck">Food truck</option>
+              <option value="performer">Performer</option>
+              <option value="organizer">Organizer</option>
+              <option value="venue">Venue</option>
+            </select>
+          </div>
+          <label>Label <input name="label" placeholder="e.g. Pizza site"></label>
+          <button class="admin-btn admin-btn-small">Create key</button>
+        </form>
+        <div id="key-created" class="admin-box admin-key-box" hidden>
+          <p class="admin-kicker">New key: copy it now, it won't be shown again</p>
+          <p class="admin-code"><code id="key-value"></code> <button type="button" class="admin-btn admin-btn-small" id="copy-key">Copy</button></p>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Label</th><th>Organization</th><th>Key</th><th>Last used</th><th>Status</th><th></th></tr></thead>
+            <tbody id="keys-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="event-editor" class="admin-dialog" aria-labelledby="editor-title">
+    <form id="event-form" class="admin-form" method="dialog">
+      <h2 class="admin-h2" id="editor-title">Event</h2>
+      <label>Title <input name="title" required maxlength="200"></label>
+      <div class="admin-form-grid">
+        <label>Date <input name="date" type="date" required></label>
+        <label>Starts <input name="start" type="time"></label>
+        <label>Ends <input name="end" type="time"></label>
+        <label class="admin-check"><input name="allDay" type="checkbox"> All day</label>
+      </div>
+      <label>Venue
+        <select name="venueId" id="editor-venue"></select>
+      </label>
+      <div id="editor-new-venue" class="admin-form-grid" hidden>
+        <label>Venue name <input name="venueName"></label>
+        <label>Address <input name="venueAddress" placeholder="Street, town"></label>
+      </div>
+      <label>Organizer <input name="organizer" list="org-names" placeholder="Who puts it on, if not the venue"></label>
+      <label>Acts and others <input name="orgs" list="org-names" placeholder="Names, separated by commas"></label>
+      <datalist id="org-names"></datalist>
+      <label class="admin-check"><input name="hasVendors" type="checkbox"> Has vendors (they aren't listed one by one)</label>
+      <label class="admin-check"><input name="lineup" type="checkbox"> Find its lineup: discovery looks for every vendor, artist and act</label>
+      <label>Entry <input name="price" placeholder="$15 adv / $20 door, Free…"></label>
+      <label>Description <textarea name="description" rows="5"></textarea></label>
+      <label>Image URL <input name="image" type="url"></label>
+      <fieldset class="admin-links">
+        <legend>Event links</legend>
+        <div id="editor-links"></div>
+        <button type="button" class="admin-btn admin-btn-small admin-btn-quiet" id="add-link">Add link</button>
+      </fieldset>
+      <label>Status
+        <select name="status">
+          <option value="approved">Approved</option>
+          <option value="pending">Pending</option>
+          <option value="rejected">Rejected</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </label>
+      <p class="admin-error" id="editor-error" role="alert" hidden></p>
+      <div class="admin-actions">
+        <button type="submit" class="admin-btn" value="save">Save</button>
+        <button type="button" class="admin-btn admin-btn-quiet" id="editor-cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="place-editor" class="admin-dialog" aria-labelledby="place-title">
+    <form id="place-form" class="admin-form" method="dialog">
+      <h2 class="admin-h2" id="place-title">Venue</h2>
+      <label>Name <input name="name" required maxlength="200"></label>
+      <label>Address <input name="address" placeholder="Street, town"></label>
+      <label>Kind
+        <select name="orgKind">
+          <option value="venue">Venue</option>
+          <option value="organizer">Organizer</option>
+          <option value="performer">Performer</option>
+          <option value="vendor">Vendor</option>
+          <option value="foodTruck">Food truck</option>
+        </select>
+      </label>
+      <p class="admin-muted">A venue is a place events happen at: give it an address. An organizer is a group with no place of its own.</p>
+      <fieldset class="admin-links">
+        <legend>Links</legend>
+        <div id="place-links"></div>
+        <button type="button" class="admin-btn admin-btn-small admin-btn-quiet" id="place-add-link">Add link</button>
+      </fieldset>
+      <p class="admin-error" id="place-error" role="alert" hidden></p>
+      <div class="admin-actions">
+        <button type="submit" class="admin-btn" value="save">Save</button>
+        <button type="button" class="admin-btn admin-btn-quiet" id="place-cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

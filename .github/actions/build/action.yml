@@ -1,0 +1,47 @@
+name: Build site
+description: >
+  Install dependencies, run the tests, and render public/index.html from
+  public/index.template.html and a snapshot of events (see
+  scripts/build-site.mjs).
+inputs:
+  snapshot:
+    description: >
+      Which events to render: "sample" (placeholders, for CI checks), "live"
+      (the build that's live now) or "staging" (the newest unpublished preview,
+      else live). "live" and "staging" read Firestore and need the service account.
+    default: sample
+  firebase-service-account:
+    description: Service account JSON, needed for "live" and "staging".
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+        cache: npm
+
+    - name: Install and test
+      shell: bash
+      run: |
+        npm ci
+        npm test
+
+    - name: Render the main page
+      shell: bash
+      run: |
+        if [ "$SNAPSHOT" = "live" ] || [ "$SNAPSHOT" = "staging" ]; then
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::The $SNAPSHOT snapshot needs the firebase-service-account input."
+            exit 1
+          fi
+          key_file="$RUNNER_TEMP/build-sa.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key_file"
+          trap 'rm -f "$key_file"' EXIT
+          export GOOGLE_APPLICATION_CREDENTIALS="$key_file"
+        fi
+        npm run build -- --snapshot "$SNAPSHOT"
+      env:
+        SNAPSHOT: ${{ inputs.snapshot }}
+        FIREBASE_SERVICE_ACCOUNT: ${{ inputs.firebase-service-account }}

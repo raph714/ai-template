@@ -1,0 +1,53 @@
+rules_version = '2';
+
+// Deploy with: firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Google accounts always have a verified email.
+    function verifiedEmail() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // Admins are listed in /admins/{lowercase email}. Use isAdmin() in the
+    // rules for every collection the admin dashboard reads or writes.
+    function isAdmin() {
+      return verifiedEmail()
+        && exists(/databases/$(database)/documents/admins/$(myEmail()));
+    }
+
+    // Admin allowlist. Managed in the Firebase console only; no client writes.
+    match /admins/{email} {
+      allow get: if verifiedEmail() && email == myEmail();
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    // Event data. Admins read it in the dashboard; every write goes through
+    // Cloud Functions (the Admin SDK ignores these rules). The public site
+    // reads none of this: it's a pre-rendered page.
+    match /events/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /organizations/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /links/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /sources/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /siteBuilds/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /discoveryRuns/{id} { allow read: if isAdmin(); allow write: if false; }
+    // Admins see each key's label, org and prefix; the key itself is only
+    // stored as a hash.
+    match /apiKeys/{id} { allow read: if isAdmin(); allow write: if false; }
+
+    // Everything else is closed, including the OAuth collections
+    // (oauthClients, oauthCodes, oauthTokens), which only Cloud Functions use.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

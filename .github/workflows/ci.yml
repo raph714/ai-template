@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+    types: [opened, edited, synchronize, reopened]
+    # Not for the Release PR, which only bumps the version and the changelog.
+    # release-please opens it with GITHUB_TOKEN, and runs that token starts
+    # never get jobs: they sat empty until the merge, then showed as failed.
+    paths-ignore:
+      - CHANGELOG.md
+      - .release-please-manifest.json
+  merge_group:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    name: PR title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build
+
+  firebase-dry-run:
+    name: Firebase deploy dry run
+    # Checks rules, indexes and Functions config compile. Needs the Firebase
+    # deploy key, which Dependabot PRs don't get.
+    if: vars.FIREBASE_DEPLOY_ENABLED == 'true' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dry run everything except Hosting
+        run: |
+          key_file="$RUNNER_TEMP/firebase-sa.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key_file"
+          trap 'rm -f "$key_file"' EXIT
+          GOOGLE_APPLICATION_CREDENTIALS="$key_file" npx --yes firebase-tools@latest deploy \
+            --except hosting --project roguetoday-events --non-interactive --dry-run
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ROGUETODAY_EVENTS }}

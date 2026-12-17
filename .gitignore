@@ -1,0 +1,7 @@
+node_modules/
+# Rendered by `npm run build` from public/index.template.html.
+public/index.html
+.firebase/
+*-debug.log
+# Copied from functions/src/discovery-prompt.md by `npm run build`.
+public/admin/discovery-prompt.md

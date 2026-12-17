@@ -1,0 +1,19 @@
+{
+  "name": "roguetoday-functions",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "serve": "firebase emulators:start --only functions"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "firebase-admin": "^14.6.0",
+    "firebase-functions": "^7.4.0",
+    "google-auth-library": "^11.4.0",
+    "zod": "^4.6.7"
+  }
+}
